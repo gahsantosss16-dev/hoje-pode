@@ -7,6 +7,11 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  isPasswordRecoveryActive,
+  isPasswordRecoveryCallbackUrl,
+  markPasswordRecovery,
+} from "@/lib/password-recovery";
 import { toast } from "sonner";
 import { Loader2, Mail, Lock, Sparkles, ShieldCheck } from "lucide-react";
 
@@ -42,6 +47,16 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (isPasswordRecoveryCallbackUrl()) {
+      markPasswordRecovery();
+      navigate({ to: "/reset-password", replace: true });
+      return;
+    }
+    if (isPasswordRecoveryActive()) {
+      navigate({ to: "/reset-password", replace: true });
+      return;
+    }
+
     void supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate({ to: "/dashboard", replace: true });
     });
@@ -80,6 +95,19 @@ function AuthPage() {
   const handleGoogle = async () => {
     setLoading(true);
     try {
+      const isLocalhost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+      if (isLocalhost) {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: window.location.origin,
+          },
+        });
+        if (error) throw error;
+        return;
+      }
+
       const result = await lovable.auth.signInWithOAuth("google", {
         redirect_uri: window.location.origin,
       });
@@ -124,7 +152,7 @@ function AuthPage() {
     }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth`,
+        redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) throw error;
       toast.success("Enviamos um e-mail para redefinir sua senha");
